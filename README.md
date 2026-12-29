@@ -1,20 +1,20 @@
-# NOTHING GROW – Agentic Assistant
+# NOTHING GROW – Local Multi-Agent Assistant
 
-**Version:** 0.3.0  
-**Goal:** A practical, local-first, ₹0 foundation for a multi-agent assistant.
+**Version:** 0.4.0  
+**Goal:** A practical, local-first, ₹0 multi-agent planning and drafting foundation.
 
-## Current capabilities
+## Included agents
 
-- Master Agent routes tasks to Research, Coding, Content, Business or General planners.
-- Routing is deterministic and transparent: it scores whole-word keyword matches.
-- Each specialist returns a task-specific checklist rather than one generic plan.
-- The package uses only the Python standard library.
-- No API key, paid service, subscription or billing setup is required.
+The Master Agent can automatically route tasks or you can select a specialist manually:
 
-## Run on Android
+- **Research Agent:** Creates a research brief with questions, source log and evidence-summary sections. It does not fetch live sources.
+- **Coding Agent:** Creates an engineering work item with reproduction, root-cause, fix, test and review sections. It does not execute submitted code or edit a repository.
+- **Content Agent:** Creates an editable content outline and first-draft script, plus metadata placeholders. It does not generate media or publish.
+- **Business Agent:** Creates a lean business brief covering customer problem, target customer, offer, validation, delivery, costs and risks. It does not contact customers or sell.
+- **General Agent:** Creates a structured action brief for tasks outside the specialist categories.
+- **Master Agent:** Routes by transparent whole-word keyword scoring, or accepts manual agent selection.
 
-1. Install Termux from its official F-Droid or GitHub distribution.
-2. Open Termux and run:
+## Android / Termux setup
 
 ```bash
 pkg update
@@ -22,30 +22,33 @@ pkg install python git
 git clone https://github.com/nothingxbantix0987-gif/NOTHING-GROW-AGENTIC-AI-AGENCY-.git
 cd NOTHING-GROW-AGENTIC-AI-AGENCY-
 python -m unittest discover -s tests -v
-python -m nothing_grow "Plan a beginner coding project"
 ```
 
-No laptop is required. The project is lightweight, but Termux must be installed by the user.
+## Run the Master Agent
 
-## Project structure
-
-```text
-nothing_grow/
-  __init__.py
-  __main__.py
-  agents.py
-  orchestrator.py
-tests/
-  test_agents.py
-.github/
-  workflows/
-    tests.yml
+```bash
+python -m nothing_grow "Plan a coding project"
 ```
+
+## Test specialists one by one
+
+```bash
+python -m nothing_grow --list-agents
+python -m nothing_grow --agent research "Research renewable energy"
+python -m nothing_grow --agent coding "Debug my Python project"
+python -m nothing_grow --agent content "Make a short video about AI"
+python -m nothing_grow --agent business "Plan a small local service"
+python -m nothing_grow --agent general "Organize my study tasks"
+```
+
+## ₹0 and privacy design
+
+- Uses only the Python standard library.
+- No API keys, paid services, subscriptions, trial credits or billing setup.
+- No network access is performed by the agent code.
+- No accounts are accessed; no messages are sent; no content is published; no money is spent; no shell commands are run by agents.
+- Plans and drafts are returned for human review. Any future external action must be separately implemented behind explicit approval.
 
 ## Important limitations
 
-This is a deterministic planning prototype, not a fully autonomous AI system or an LLM. It does not perform live web research, generate media, execute submitted code, run continuously in the background, or control Android apps. It does not connect to free or paid external AI APIs.
-
-## Safety and privacy
-
-Agents only prepare plans. They do not access accounts, send messages, publish content, spend money, run shell commands or modify external services. Any future external action must be shown to the user and require explicit human approval. Never place passwords, API keys or access tokens in source files.
+This release is a deterministic local planner and drafting prototype, **not an LLM-powered autonomous agent system**. Its research output is a brief template, not verified live research. Coding output is a work-item template, not code execution or automatic fixes. Content and business outputs are editable starting drafts, not finished/published deliverables. The system does not run continuously in the background or control Android apps.
