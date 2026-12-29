@@ -1,4 +1,4 @@
-"""Run with: python -m nothing_grow [--agent NAME] "describe your task".""" 
+"""Run with: python -m nothing_grow [--agent NAME] "describe your task"."""
 import argparse
 import json
 import sys
@@ -9,13 +9,13 @@ from .orchestrator import MasterAgent
 def main():
     master = MasterAgent()
     parser = argparse.ArgumentParser(description="NOTHING GROW local multi-agent planner")
-        print("\n".join(master.list_agents()))
+    parser.add_argument("--agent", choices=master.list_agents(), help="Manually select a specialist")
     parser.add_argument("--list-agents", action="store_true", help="List available specialist agents")
     parser.add_argument("task", nargs="*", help="Task description")
     args = parser.parse_args()
 
     if args.list_agents:
-        print("\\n".join(master.list_agents()))
+        print("\n".join(master.list_agents()))
         return
 
     task = " ".join(args.task).strip()
