@@ -50,11 +50,22 @@ class MasterAgent:
         best = max(scores, key=scores.get)
         return best if scores[best] else "general"
 
-    def run(self, task: str) -> dict:
-        selected = self.choose_agent(task)
+    def list_agents(self) -> list[str]:
+        """Return specialist identifiers in stable display order."""
+        return ["research", "coding", "content", "business", "general"]
+
+    def run(self, task: str, agent: str | None = None) -> dict:
+        if not isinstance(task, str) or not task.strip():
+            raise ValueError("Please provide a non-empty task.")
+        selected = agent or self.choose_agent(task)
+        if selected not in self.agents:
+            raise ValueError(
+                f"Unknown agent '{selected}'. Choose one of: {', '.join(self.list_agents())}"
+            )
         result = self.agents[selected].run(task)
         result["master_agent"] = "NOTHING GROW Master"
         result["selected_agent"] = selected
+        result["routing_mode"] = "manual" if agent else "automatic"
         result["safety_note"] = (
             "Planning only: no accounts, messages, publishing, spending, "
             "code execution or external systems are accessed or changed."
