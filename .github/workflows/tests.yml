@@ -2,9 +2,12 @@ name: Tests
 
 on:
   push:
-    branches: [main, "v0.2-foundation"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -19,4 +22,4 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Smoke test CLI
-        run: python -m nothing_grow "Plan a small learning project"
+        run: python -m nothing_grow "Plan a beginner coding project"
