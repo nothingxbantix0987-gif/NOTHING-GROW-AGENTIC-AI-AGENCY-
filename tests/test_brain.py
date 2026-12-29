@@ -29,9 +29,9 @@ class LocalAIClientTests(unittest.TestCase):
             LocalAIClient().generate(" ")
 
     @patch("nothing_grow.brain.urlopen")
-    def test_generates_from_local_server(self, mock_urlopen):
+    def test_generates_from_local_server_with_specialist_prompt(self, mock_urlopen):
         mock_urlopen.return_value = FakeResponse({
-            "choices": [{"message": {"content": "A useful local draft."}}]
+            "choices": [{"message": {"content": "A useful local draft."}, "finish_reason": "stop"}]
         })
         result = LocalAIClient().generate("Plan a project", agent="general")
         self.assertEqual(result, "A useful local draft.")
@@ -39,6 +39,27 @@ class LocalAIClientTests(unittest.TestCase):
         self.assertEqual(request.full_url, "http://127.0.0.1:8080/v1/chat/completions")
         sent = json.loads(request.data.decode("utf-8"))
         self.assertIn("Specialist: general", sent["messages"][1]["content"])
+        self.assertIn("Do not invent meetings", sent["messages"][0]["content"])
+        self.assertEqual(sent["temperature"], 0.25)
+        self.assertEqual(sent["max_tokens"], 900)
+
+    @patch("nothing_grow.brain.urlopen")
+    def test_specialist_instruction_changes_by_agent(self, mock_urlopen):
+        mock_urlopen.return_value = FakeResponse({
+            "choices": [{"message": {"content": "Research draft."}, "finish_reason": "stop"}]
+        })
+        LocalAIClient().generate("Research topic", agent="research")
+        sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertIn("never invent facts", sent["messages"][0]["content"].lower())
+        self.assertIn("live sources were not fetched", sent["messages"][0]["content"])
+
+    @patch("nothing_grow.brain.urlopen")
+    def test_marks_output_limit_truncation(self, mock_urlopen):
+        mock_urlopen.return_value = FakeResponse({
+            "choices": [{"message": {"content": "Partial answer"}, "finish_reason": "length"}]
+        })
+        result = LocalAIClient().generate("Plan a project")
+        self.assertIn("possible truncation", result)
 
     @patch("nothing_grow.brain.urlopen")
     def test_invalid_server_payload_is_rejected(self, mock_urlopen):
