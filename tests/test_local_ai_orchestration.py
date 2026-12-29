@@ -21,7 +21,7 @@ class LocalAIOrchestrationTests(unittest.TestCase):
         result = master.run("Plan a project", agent="general", use_ai=True)
         self.assertEqual(result["brain_mode"], "local_ai")
         self.assertEqual(result["ai_draft"], "Local draft for general: Plan a project")
-        self.assertEqual(result["ai_quality_review"]["status"], "basic_checks_passed")
+        self.assertEqual(result["ai_quality_review"]["status"], "review_required")
         self.assertFalse(result["executed"])
         self.assertTrue(result["approval_required_for_external_actions"])
         self.assertIn("local device", result["capability_note"])
