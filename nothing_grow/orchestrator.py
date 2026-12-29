@@ -1,10 +1,31 @@
-"""Master agent that routes tasks to deterministic specialist planners."""
+"""Master agent with transparent, deterministic specialist routing."""
+import re
+
 from .agents import (
     BusinessAgent, CodingAgent, ContentAgent, GeneralAgent, ResearchAgent,
 )
 
 
 class MasterAgent:
+    ROUTES = {
+        "coding": {
+            "code", "coding", "python", "java", "bug", "debug", "program",
+            "github", "software", "test", "error", "repository",
+        },
+        "content": {
+            "content", "youtube", "shorts", "script", "caption", "video",
+            "post", "thumbnail", "reel", "voiceover",
+        },
+        "business": {
+            "business", "client", "agency", "customer", "marketing",
+            "revenue", "service", "pricing", "sales", "restaurant",
+        },
+        "research": {
+            "research", "compare", "sources", "evidence", "investigate",
+            "facts", "study", "analysis", "analyse", "analyze",
+        },
+    }
+
     def __init__(self):
         self.agents = {
             "research": ResearchAgent(),
@@ -14,28 +35,28 @@ class MasterAgent:
             "general": GeneralAgent(),
         }
 
-    def choose_agent(self, task: str) -> str:
-        text = task.lower()
-        routes = {
-            "coding": ("code", "python", "java", "bug", "debug", "program", "github", "software"),
-            "content": ("content", "youtube", "shorts", "script", "caption", "video", "post"),
-            "business": ("business", "client", "agency", "customer", "marketing", "revenue"),
-            "research": ("research", "compare", "find facts", "sources", "analyse", "analyze"),
-        }
-        for agent_name, keywords in routes.items():
-            if any(word in text for word in keywords):
-                return agent_name
-        return "general"
+    @staticmethod
+    def _tokens(task: str) -> set[str]:
+        return set(re.findall(r"[a-z0-9]+", task.lower()))
 
-    def run(self, task: str) -> dict:
+    def choose_agent(self, task: str) -> str:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Please provide a non-empty task.")
+        tokens = self._tokens(task)
+        scores = {
+            name: len(tokens.intersection(keywords))
+            for name, keywords in self.ROUTES.items()
+        }
+        best = max(scores, key=scores.get)
+        return best if scores[best] else "general"
+
+    def run(self, task: str) -> dict:
         selected = self.choose_agent(task)
         result = self.agents[selected].run(task)
         result["master_agent"] = "NOTHING GROW Master"
-        result["approval_required_for_external_actions"] = True
+        result["selected_agent"] = selected
         result["safety_note"] = (
-            "This prototype only creates plans. It does not access accounts, "
-            "publish content, send messages, spend money, or modify external systems."
+            "Planning only: no accounts, messages, publishing, spending, "
+            "code execution or external systems are accessed or changed."
         )
         return result
