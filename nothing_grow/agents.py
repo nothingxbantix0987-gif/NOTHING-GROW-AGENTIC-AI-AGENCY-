@@ -1,6 +1,8 @@
 """Deterministic specialist planners; no network or external actions are performed."""
 from dataclasses import dataclass
 
+from .deliverables import build_deliverable
+
 
 @dataclass
 class Agent:
@@ -18,6 +20,8 @@ class Agent:
             "plan": list(self.steps),
             "executed": False,
             "approval_required_for_external_actions": True,
+            "deliverable": build_deliverable(self.name, task.strip()),
+            "capability_note": "Local deterministic draft; no live AI model or external service is used.",
         }
 
 
