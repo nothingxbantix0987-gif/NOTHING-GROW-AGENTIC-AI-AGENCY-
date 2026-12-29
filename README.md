@@ -1,49 +1,46 @@
-# NOTHING GROW — Agentic AI Agency
+# NOTHING GROW – Agentic AI Agency
 
-**Tagline:** Building Intelligent Agents. Automating Real Work.
+**Version:** 0.2.0  
+**Goal:** A practical, local-first foundation for a multi-agent assistant.
 
-A phone-friendly, ₹0-first starter framework for coordinating small AI/workflow agents. This first version is deliberately transparent: the included agents use deterministic local logic and do **not** pretend to be an LLM or silently control your phone, GitHub, or YouTube account.
+## Current capabilities
 
-## What v0.1 does
-- Master planner routes a task to a specialist.
-- Research agent creates a structured research checklist.
-- Coding agent creates a safe code-review/work breakdown.
-- Content agent creates a YouTube short-form content brief.
-- External or destructive actions are reserved for explicit human approval.
-- CLI works with Python 3.10+; no API key, subscription, or paid service required.
-
-## Run on Android (Termux)
-1. Install Termux from a trusted source.
-2. In Termux run: `pkg update && pkg install python git`
-3. Clone this repository: `git clone https://github.com/nothingxbantix0987-gif/NOTHING-GROW-AGENTIC-AI-AGENCY-.git`
-4. Enter the folder: `cd NOTHING-GROW-AGENTIC-AI-AGENCY-`
-5. Run: `python -m nothing_grow "Plan a YouTube Short about AI agents"`
-6. Test: `python -m unittest discover -s tests -v`
+- Master agent routes a task to a specialist planner.
+- Specialist roles: Research, Coding, Content, Business and General.
+- Each agent returns a structured plan.
+- The prototype does not publish, message people, access accounts, spend money or modify external services.
+- Human approval is required before any future external action is added.
 
 ## Project structure
-```
+
+```text
 nothing_grow/
   __init__.py
   __main__.py
-  orchestrator.py
   agents.py
+  orchestrator.py
 tests/
   test_agents.py
-.github/workflows/tests.yml
-requirements.txt
+.github/
+  workflows/
+    tests.yml
 ```
 
+## Run locally
+
+Requires Python 3.11 or newer. No third-party packages are required.
+
+```bash
+python -m unittest discover -s tests -v
+python -m nothing_grow "Plan a beginner coding project"
+```
+
+On Android, this can be tested in a Python environment such as Termux, if installed.
+
 ## Important limitations
-- v0.1 is a working local orchestration scaffold, not a fully autonomous general intelligence.
-- Live web research, LLM reasoning, GitHub writes, YouTube publishing, and Android UI control are not enabled.
-- Never put API keys, passwords, OAuth tokens, or private credentials in source files or chat.
-- Any future connector that changes accounts, publishes content, spends money, deletes data, or sends messages must require explicit approval.
 
-## Roadmap
-1. v0.1: local planner, specialist agents, approval boundary, tests.
-2. v0.2: optional model adapter, only if a genuinely free/local model is compatible with the device.
-3. v0.3: GitHub read-only project analysis and reviewed patch proposals.
-4. v0.4: YouTube content pipeline with preview and manual publish approval.
+This is a working software foundation, not a fully autonomous AI system. It currently uses deterministic keyword routing and does not connect to paid or free external AI APIs. It does not run continuously in the background. Those capabilities should only be added after their privacy, cost, reliability and permission requirements are verified.
 
-## License
-MIT
+## Safety design
+
+External actions must remain disabled by default. Any future feature that sends a message, publishes content, changes a repository, or spends money must show the proposed action and wait for explicit human approval.
