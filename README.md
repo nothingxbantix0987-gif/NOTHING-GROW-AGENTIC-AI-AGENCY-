@@ -49,7 +49,10 @@ With local AI enabled, each stage makes a separate request to the same on-device
 - General plans and reviews drafts.
 - The dashboard displays task status and events, but the event log is not a hidden chain-of-thought or proof of real-world actions.
 - The dashboard does not control Android apps, read notifications, access messages, or tap/type on the phone.
-- No always-listening wake-word service or microphone input is included in v0.8. The read-aloud button uses browser text-to-speech when available.
+- Voice input is browser SpeechRecognition, not an offline speech model. Chrome may use a network speech service, so internet may be required and audio may be processed by the browser provider.
+- Wake mode is best-effort only while the dashboard page stays open and active. Android may pause microphone recognition when the page is backgrounded, the screen locks, or battery restrictions apply. It is not a native always-on wake-word service.
+- Microphone permission is requested by the browser. Voice input only fills/submits a task to the existing agent workflow; it does not execute Android actions, open apps, send messages, spend money, or change device settings.
+- The read-aloud button uses browser text-to-speech when available.
 
 ## Local AI mode
 
@@ -77,7 +80,7 @@ python -m demon.dashboard
 
 ## Next Android integration stages
 
-1. Add offline speech recognition and a wake-word detector that runs only as a visible Android foreground service with an ongoing microphone notification.
+1. Replace browser speech recognition with a verified offline speech engine and a wake-word detector running only as a visible Android foreground service with an ongoing microphone notification.
 2. Build a native Android companion layer for explicitly granted app/navigation actions.
 3. Add a narrow allowlist of low-risk actions and a visible approval screen for sensitive actions.
 4. Add screen interaction only through user-granted Android accessibility permission, with clear status and a stop control.
