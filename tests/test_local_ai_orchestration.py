@@ -21,9 +21,22 @@ class LocalAIOrchestrationTests(unittest.TestCase):
         result = master.run("Plan a project", agent="general", use_ai=True)
         self.assertEqual(result["brain_mode"], "local_ai")
         self.assertEqual(result["ai_draft"], "Local draft for general: Plan a project")
+        self.assertEqual(result["ai_quality_review"]["status"], "review_required")
         self.assertFalse(result["executed"])
         self.assertTrue(result["approval_required_for_external_actions"])
         self.assertIn("local device", result["capability_note"])
+
+    def test_quality_review_flags_placeholders_and_fake_team(self):
+        review = MasterAgent.review_draft(
+            "The team of 3 will help. Audience: To be confirmed. TODO."
+        )
+        self.assertEqual(review["status"], "review_required")
+        self.assertGreaterEqual(len(review["warnings"]), 2)
+        self.assertIn("human review", review["scope"])
+
+    def test_quality_review_does_not_claim_fact_checking(self):
+        review = MasterAgent.review_draft("A complete draft with clear steps and useful details.")
+        self.assertIn("human review", review["scope"])
 
 
 if __name__ == "__main__":
