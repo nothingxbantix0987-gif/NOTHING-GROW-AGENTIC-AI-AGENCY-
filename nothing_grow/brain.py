@@ -91,6 +91,9 @@ class LocalAIClient:
             "temperature": 0.25,
             "max_tokens": 900,
             "stream": False,
+            # Qwen3 defaults to a reasoning/thinking mode on many llama.cpp
+            # builds. Disable it so the API returns a concise user-facing answer.
+            "chat_template_kwargs": {"enable_thinking": False},
         }
         request = Request(
             self.base_url,
