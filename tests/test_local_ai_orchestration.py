@@ -4,7 +4,11 @@ from nothing_grow.orchestrator import MasterAgent
 
 
 class FakeLocalAI:
-    def generate(self, task, agent="general", model="local-model"):
+    def __init__(self):
+        self.last_max_tokens = None
+
+    def generate(self, task, agent="general", model="local-model", max_tokens=256):
+        self.last_max_tokens = max_tokens
         return f"Local draft for {agent}: {task}"
 
 
@@ -19,6 +23,7 @@ class LocalAIOrchestrationTests(unittest.TestCase):
     def test_ai_mode_adds_local_draft_without_execution(self):
         master = MasterAgent(ai_client=FakeLocalAI())
         result = master.run("Plan a project", agent="general", use_ai=True)
+        self.assertEqual(master.ai_client.last_max_tokens, 160)
         self.assertEqual(result["brain_mode"], "local_ai")
         self.assertEqual(result["ai_draft"], "Local draft for general: Plan a project")
         self.assertEqual(result["ai_quality_review"]["status"], "review_required")
