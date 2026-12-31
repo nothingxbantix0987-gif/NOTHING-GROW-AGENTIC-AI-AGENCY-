@@ -27,7 +27,7 @@ http://127.0.0.1:8765
 
 Keep the Termux dashboard session running. Press CTRL+C in that session to stop it. The dashboard binds only to 127.0.0.1 and is not exposed to the local Wi-Fi network.
 
-The dashboard uses the existing `MasterAgent.run()` path, which makes one local-model request when the "Use local Qwen brain" option is enabled. It does not run the three-request v0.7 workflow by default, avoiding the extra latency seen on low-memory phones.
+The dashboard uses the existing `MasterAgent.run()` path, which makes one local-model request when the "Use local Qwen brain" option is enabled. It does not run the three-request v0.7 workflow by default. Quick mode also uses a shorter system prompt and role-specific output caps (Research 160, Coding 320, Content 192, Business 192, General 160 tokens) to reduce generation time and avoid long rambling drafts. Template mode remains the fastest option. These caps reduce output length, not the model's underlying tokens-per-second; a 0.6B model on a phone cannot guarantee every complex task in a few seconds.
 
 ## Agents and workflow
 
@@ -53,7 +53,7 @@ With local AI enabled, each stage makes a separate request to the same on-device
 
 ## Local AI mode
 
-The Termux setup uses llama.cpp and a Qwen3 0.6B Q4_0 GGUF model. Keep the server running in one Termux session:
+The Termux setup uses llama.cpp and a Qwen3 0.6B Q4_0 GGUF model. Keep the server running in one Termux session. Qwen thinking is disabled in chat requests to avoid spending generation tokens on hidden reasoning:
 
 ```bash
 llama-server -m ~/models/qwen3-0.6b-q4_0.gguf --host 127.0.0.1 --port 8080 -c 2048 -t 4
