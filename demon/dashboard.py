@@ -1,0 +1,165 @@
+"""Loopback-only DEMON dashboard with visible agent activity.
+
+This prototype supports text tasks and optional one-call local AI drafts.
+It does not control Android or implement always-on wake-word listening.
+"""
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+from nothing_grow.brain import LocalAIError
+from nothing_grow.orchestrator import MasterAgent
+
+
+class DemonController:
+    def __init__(self, master=None):
+        self.master = master or MasterAgent()
+        self._lock = threading.Lock()
+        self._state = {
+            "status": "idle", "job_id": None, "task": "", "agent": None,
+            "events": [], "result": None, "error": None,
+        }
+        self._next_id = 1
+
+    def _event(self, name, message, agent=None):
+        with self._lock:
+            self._state["events"].append({
+                "time": time.strftime("%H:%M:%S"), "name": name,
+                "message": message, "agent": agent,
+            })
+
+    def submit(self, task, use_ai=False, agent=None):
+        if not isinstance(task, str) or not task.strip():
+            raise ValueError("Task cannot be empty.")
+        task = task.strip()
+        with self._lock:
+            if self._state["status"] == "running":
+                raise RuntimeError("DEMON is already working on a task.")
+            job_id = self._next_id
+            self._next_id += 1
+            self._state = {
+                "status": "running", "job_id": job_id, "task": task,
+                "agent": agent, "events": [], "result": None, "error": None,
+            }
+        self._event("accepted", "Task accepted by DEMON.")
+        worker = threading.Thread(
+            target=self._run_job, args=(task, bool(use_ai), agent), daemon=True
+        )
+        worker.start()
+        return {"job_id": job_id, "status": "running"}
+
+    def _run_job(self, task, use_ai, requested_agent):
+        try:
+            selected = requested_agent or self.master.choose_agent(task)
+            with self._lock:
+                self._state["agent"] = selected
+            self._event("routing", "Master selected the specialist agent.", selected)
+            self._event("working", "Specialist is preparing a draft.", selected)
+            if use_ai:
+                self._event(
+                    "local_model",
+                    "Sending one concise request to the on-device model. This may take time.",
+                    selected,
+                )
+            result = self.master.run(task, agent=selected, use_ai=use_ai)
+            self._event("review", "Running deterministic draft-quality checks.", "general")
+            with self._lock:
+                self._state["result"] = result
+                self._state["status"] = "completed"
+            self._event("completed", "Draft is ready. Human review is still required.", selected)
+        except (ValueError, RuntimeError, LocalAIError) as exc:
+            with self._lock:
+                self._state["error"] = str(exc)
+                self._state["status"] = "failed"
+            self._event("failed", str(exc))
+        except Exception as exc:
+            with self._lock:
+                self._state["error"] = "Unexpected internal error: " + str(exc)
+                self._state["status"] = "failed"
+            self._event("failed", "Unexpected internal error. Check the Termux output.")
+
+    def snapshot(self):
+        with self._lock:
+            return json.loads(json.dumps(self._state))
+
+
+HTML = r'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEMON Command Centre</title><style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#090d14;color:#e8eefc}*{box-sizing:border-box}body{margin:0;padding:18px;max-width:850px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between}.brand{font-size:30px;letter-spacing:5px;color:#9fb6ff}.pill{border:1px solid #42634f;color:#91e4ae;border-radius:30px;padding:5px 10px;font-size:12px}.panel{background:#121a28;border:1px solid #26354b;border-radius:16px;padding:16px;margin:14px 0}.orb{width:92px;height:92px;border-radius:50%;margin:12px auto;background:radial-gradient(circle,#667fe8,#1c2946 65%);display:grid;place-items:center;font-size:34px;box-shadow:0 0 35px #4059a655}.muted{color:#9aa9c4;font-size:13px}textarea{width:100%;min-height:92px;background:#0b1220;color:#fff;border:1px solid #34445e;border-radius:10px;padding:12px;font:inherit}button{border:0;border-radius:10px;padding:11px 15px;background:#627ee8;color:#fff;font-weight:650;margin:6px 6px 0 0}button:disabled{opacity:.45}label{font-size:13px;color:#c0cce0}input{accent-color:#8098ff}.event{border-left:3px solid #627ee8;padding:8px 10px;margin:9px 0;background:#0d1523;border-radius:0 8px 8px 0}.event small{color:#95a5c1}.output{white-space:pre-wrap;line-height:1.5;overflow-wrap:anywhere}.status{font-weight:700;color:#a8bdff}.danger{color:#ff9a9a}.actions{display:flex;flex-wrap:wrap;gap:6px}
+</style></head><body>
+<div class="top"><div class="brand">DEMON</div><span class="pill">LOCAL COMMAND CENTRE</span></div>
+<div class="panel" style="text-align:center"><div class="orb">◉</div><h2 style="margin:4px">Your command centre</h2><div class="muted">Text commands • Agent activity • Local AI option</div><p class="status" id="status">System idle</p></div>
+<div class="panel"><h3>Give DEMON a task</h3><textarea id="task" placeholder="Example: Create a practical test strategy for my beginner Python project."></textarea><p><label><input id="ai" type="checkbox"> Use local Qwen brain (slower; one AI request)</label></p><button id="send">Assign task</button><span class="muted" id="hint">Template mode is faster and works without llama-server.</span></div>
+<div class="panel"><h3>Live agent activity</h3><div id="events" class="muted">No task running yet.</div></div>
+<div class="panel"><h3>Agent output</h3><div id="output" class="output muted">Your result will appear here.</div><div class="actions"><button id="speak" disabled>Read reply aloud</button></div><p class="muted">Speech uses the Android browser's available text-to-speech voice. No microphone or wake-word listener is active in this prototype.</p></div>
+<div class="muted">DEMON v0.8 prototype • Loopback only • No Android actions are enabled.</div>
+<script>
+const $=id=>document.getElementById(id);let lastText='';
+async function refresh(){try{const r=await fetch('/api/status');const s=await r.json();$('status').textContent=s.status==='running'?'DEMON is working…':s.status.toUpperCase();$('events').innerHTML='';for(const e of s.events){const d=document.createElement('div');d.className='event';const small=document.createElement('small');small.textContent=e.time+' · '+(e.agent||'DEMON');const p=document.createElement('div');p.textContent=e.message;d.append(small,p);$('events').append(d)}if(s.error){$('output').textContent=s.error;$('output').className='output danger'}if(s.result){const r=s.result;lastText=r.ai_draft||r.deliverable||JSON.stringify(r,null,2);$('output').textContent=lastText;$('output').className='output';$('speak').disabled=!('speechSynthesis'in window)}$('send').disabled=s.status==='running'}catch(e){$('status').textContent='Dashboard connection lost'}}
+$('send').onclick=async()=>{const task=$('task').value.trim();if(!task)return; $('send').disabled=true;try{const r=await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,use_ai:$('ai').checked})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not submit task');$('output').textContent='Task accepted. Watching agent activity…';}catch(e){$('output').textContent=e.message}await refresh()};
+$('speak').onclick=()=>{if(!lastText||!('speechSynthesis'in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(lastText.slice(0,4500));u.lang='en-IN';window.speechSynthesis.speak(u)};
+refresh();setInterval(refresh,1000);
+</script></body></html>'''
+
+
+class DemonHandler(BaseHTTPRequestHandler):
+    controller = None
+
+    def _send(self, status, payload, content_type="application/json; charset=utf-8"):
+        body = payload.encode("utf-8") if isinstance(payload, str) else json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path == "/":
+            return self._send(200, HTML, "text/html; charset=utf-8")
+        if path == "/api/status":
+            return self._send(200, self.controller.snapshot())
+        self._send(404, {"error": "Not found"})
+
+    def do_POST(self):
+        if urlparse(self.path).path != "/api/task":
+            return self._send(404, {"error": "Not found"})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if size < 1 or size > 12000:
+                return self._send(413, {"error": "Task request is empty or too large."})
+            data = json.loads(self.rfile.read(size).decode("utf-8"))
+            result = self.controller.submit(
+                data.get("task", ""), use_ai=data.get("use_ai", False),
+                agent=data.get("agent"),
+            )
+            self._send(202, result)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            self._send(400, {"error": str(exc)})
+        except RuntimeError as exc:
+            self._send(409, {"error": str(exc)})
+
+    def log_message(self, fmt, *args):
+        print("DEMON:", fmt % args)
+
+
+def main():
+    controller = DemonController()
+    handler = type("BoundDemonHandler", (DemonHandler,), {"controller": controller})
+    server = ThreadingHTTPServer(("127.0.0.1", 8765), handler)
+    print("DEMON dashboard running at http://127.0.0.1:8765")
+    print("Loopback only. Keep this Termux session open; press CTRL+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping DEMON dashboard.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
