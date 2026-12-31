@@ -1,108 +1,73 @@
-"""Master agent with specialist routing, local AI and transparent draft checks."""
+"""Master agent with specialist routing and a transparent review workflow."""
 import re
-
-from .agents import (
-    BusinessAgent, CodingAgent, ContentAgent, GeneralAgent, ResearchAgent,
-)
+from .agents import BusinessAgent, CodingAgent, ContentAgent, GeneralAgent, ResearchAgent
 from .brain import LocalAIClient
-
 
 class MasterAgent:
     ROUTES = {
-        "coding": {
-            "code", "coding", "python", "java", "bug", "debug", "program",
-            "github", "software", "test", "error", "repository",
-        },
-        "content": {
-            "content", "youtube", "shorts", "script", "caption", "video",
-            "post", "thumbnail", "reel", "voiceover",
-        },
-        "business": {
-            "business", "client", "agency", "customer", "marketing",
-            "revenue", "service", "pricing", "sales", "restaurant",
-        },
-        "research": {
-            "research", "compare", "sources", "evidence", "investigate",
-            "facts", "study", "analysis", "analyse", "analyze",
-        },
+        "coding": {"code","coding","python","java","bug","debug","program","github","software","test","error","repository"},
+        "content": {"content","youtube","shorts","script","caption","video","post","thumbnail","reel","voiceover"},
+        "business": {"business","client","agency","customer","marketing","revenue","service","pricing","sales","restaurant"},
+        "research": {"research","compare","sources","evidence","investigate","facts","study","analysis","analyse","analyze"},
     }
-
     def __init__(self, ai_client=None):
-        self.agents = {
-            "research": ResearchAgent(),
-            "coding": CodingAgent(),
-            "content": ContentAgent(),
-            "business": BusinessAgent(),
-            "general": GeneralAgent(),
-        }
+        self.agents = {"research":ResearchAgent(),"coding":CodingAgent(),"content":ContentAgent(),"business":BusinessAgent(),"general":GeneralAgent()}
         self.ai_client = ai_client or LocalAIClient()
 
     @staticmethod
-    def _tokens(task: str) -> set[str]:
+    def _tokens(task):
         return set(re.findall(r"[a-z0-9]+", task.lower()))
 
-    def choose_agent(self, task: str) -> str:
-        if not isinstance(task, str) or not task.strip():
+    def choose_agent(self, task):
+        if not isinstance(task,str) or not task.strip():
             raise ValueError("Please provide a non-empty task.")
-        tokens = self._tokens(task)
-        scores = {
-            name: len(tokens.intersection(keywords))
-            for name, keywords in self.ROUTES.items()
-        }
-        best = max(scores, key=scores.get)
+        tokens=self._tokens(task)
+        scores={name:len(tokens.intersection(words)) for name,words in self.ROUTES.items()}
+        best=max(scores,key=scores.get)
         return best if scores[best] else "general"
 
     @staticmethod
-    def review_draft(draft: str) -> dict:
-        """Run deterministic completeness checks; this is not factual verification."""
-        warnings = []
-        text = draft.strip()
-        if len(text) < 120:
-            warnings.append("Draft is unusually short; request more detail or clarify the task.")
-        if re.search(r"\b(TODO|TBD|to be confirmed|insert here|placeholder)\b", text, re.I):
-            warnings.append("Draft contains unresolved placeholders.")
-        if re.search(r"\b(I have browsed|I researched online|sources confirm)\b", text, re.I):
-            warnings.append("Check that any claimed research or source verification actually occurred.")
-        if re.search(r"\b(3-5 members|team of 3|dedicated team)\b", text, re.I):
-            warnings.append("Check whether a team was assumed without evidence.")
-        return {
-            "status": "review_required" if warnings else "basic_checks_passed",
-            "warnings": warnings,
-            "checks": [
-                "non-empty response",
-                "minimum useful length",
-                "placeholder scan",
-                "unsupported research-claim scan",
-                "fictional-team assumption scan",
-            ],
-            "scope": "Deterministic text checks only; facts, logic and usefulness still need human review.",
-        }
+    def review_draft(draft):
+        """Deterministic text heuristics only; not factual verification."""
+        warnings=[]
+        value=draft.strip()
+        if len(value)<120: warnings.append("Draft is unusually short; request more detail or clarify the task.")
+        if re.search(r"\b(TODO|TBD|to be confirmed|insert here|placeholder)\b",value,re.I): warnings.append("Draft contains unresolved placeholders.")
+        if re.search(r"\b(I have browsed|I researched online|sources confirm)\b",value,re.I): warnings.append("Check that claimed research or source verification actually occurred.")
+        if re.search(r"\b(3-5 members|team of 3|dedicated team)\b",value,re.I): warnings.append("Check whether a team was assumed without evidence.")
+        return {"status":"review_required" if warnings else "basic_checks_passed","warnings":warnings,"checks":["non-empty response","minimum useful length","placeholder scan","unsupported research-claim scan","fictional-team assumption scan"],"scope":"Deterministic text checks only; facts, logic and usefulness still need human review."}
 
-    def list_agents(self) -> list[str]:
-        return ["research", "coding", "content", "business", "general"]
+    def list_agents(self):
+        return ["research","coding","content","business","general"]
 
-    def run(self, task: str, agent: str | None = None, use_ai: bool = False) -> dict:
-        if not isinstance(task, str) or not task.strip():
-            raise ValueError("Please provide a non-empty task.")
-        selected = agent or self.choose_agent(task)
-        if selected not in self.agents:
-            raise ValueError(
-                f"Unknown agent '{selected}'. Choose one of: {', '.join(self.list_agents())}"
-            )
-        result = self.agents[selected].run(task)
-        result["master_agent"] = "NOTHING GROW Master"
-        result["selected_agent"] = selected
-        result["routing_mode"] = "manual" if agent else "automatic"
-        result["brain_mode"] = "local_ai" if use_ai else "template_only"
+    def run(self, task, agent=None, use_ai=False):
+        if not isinstance(task,str) or not task.strip(): raise ValueError("Please provide a non-empty task.")
+        selected=agent or self.choose_agent(task)
+        if selected not in self.agents: raise ValueError(f"Unknown agent '{selected}'. Choose one of: {', '.join(self.list_agents())}")
+        result=self.agents[selected].run(task)
+        result.update({"master_agent":"NOTHING GROW Master","selected_agent":selected,"routing_mode":"manual" if agent else "automatic","brain_mode":"local_ai" if use_ai else "template_only"})
         if use_ai:
-            result["ai_draft"] = self.ai_client.generate(task, agent=selected)
-            result["ai_quality_review"] = self.review_draft(result["ai_draft"])
-            result["capability_note"] = (
-                "Draft generated by a model running on the local device through a loopback endpoint. "
-                "No cloud fallback or external action is used."
-            )
-        result["safety_note"] = (
-            "Planning and drafting only: no accounts, messages, publishing, spending, "
-            "code execution or external systems are accessed or changed."
-        )
+            result["ai_draft"]=self.ai_client.generate(task,agent=selected)
+            result["ai_quality_review"]=self.review_draft(result["ai_draft"])
+            result["capability_note"]="Draft generated by a model running on the local device through a loopback endpoint. No cloud fallback or external action is used."
+        result["safety_note"]="Planning and drafting only: no accounts, messages, publishing, spending, code execution or external systems are accessed or changed."
         return result
+
+    def run_workflow(self, task, agent=None, use_ai=False):
+        """Plan -> specialist draft -> review/revision; never executes external actions."""
+        if not isinstance(task,str) or not task.strip(): raise ValueError("Please provide a non-empty task.")
+        selected=agent or self.choose_agent(task)
+        if selected not in self.agents: raise ValueError(f"Unknown agent '{selected}'. Choose one of: {', '.join(self.list_agents())}")
+        plan_obj=self.agents["general"].run("Create an execution plan for: "+task.strip())
+        specialist_obj=self.agents[selected].run(task.strip())
+        if use_ai:
+            plan=self.ai_client.generate("Create a concise step-by-step plan. Identify assumptions and missing evidence. Do not claim actions were completed. Task: "+task.strip(),agent="general")
+            draft=self.ai_client.generate(task.strip(),agent=selected)
+            review=self.ai_client.generate("Review the specialist draft for unsupported claims, missing steps, contradictions and uncertainty. Then provide a corrected concise final draft. Do not invent sources or claim fact-checking.\nTask: "+task.strip()+"\nSpecialist draft:\n"+draft,agent="general")
+            quality=self.review_draft(review)
+        else:
+            plan="\n".join(f"{i+1}. {step}" for i,step in enumerate(plan_obj["plan"]))
+            draft=specialist_obj["deliverable"]
+            review="Template-only mode: no AI critique or factual verification was performed."
+            quality={"status":"review_required","warnings":["Local AI review was not run."],"scope":"Template-only workflow; no factual verification."}
+        return {"workflow":"plan_specialist_review","selected_agent":selected,"routing_mode":"manual" if agent else "automatic","brain_mode":"local_ai" if use_ai else "template_only","stages":[{"stage":"plan","agent":"general","output":plan},{"stage":"specialist_draft","agent":selected,"output":draft},{"stage":"review_and_revision","agent":"general","output":review}],"quality_review":quality,"executed":False,"approval_required_for_external_actions":True,"capability_note":"Sequential local drafting and review only. No live browsing, source verification, code execution, publishing, messaging or external action is performed."}
