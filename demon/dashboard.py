@@ -110,12 +110,17 @@ class DemonHandler(BaseHTTPRequestHandler):
 
     def _send(self, status, payload, content_type="application/json; charset=utf-8"):
         body = payload.encode("utf-8") if isinstance(payload, str) else json.dumps(payload).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # Browsers can cancel a navigation or refresh before the response
+            # finishes. The task server should remain alive in that case.
+            return
 
     def do_GET(self):
         path = urlparse(self.path).path
