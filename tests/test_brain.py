@@ -42,6 +42,7 @@ class LocalAIClientTests(unittest.TestCase):
         self.assertIn("Do not invent meetings", sent["messages"][0]["content"])
         self.assertEqual(sent["temperature"], 0.25)
         self.assertEqual(sent["max_tokens"], 900)
+        self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
 
     @patch("nothing_grow.brain.urlopen")
     def test_specialist_instruction_changes_by_agent(self, mock_urlopen):
