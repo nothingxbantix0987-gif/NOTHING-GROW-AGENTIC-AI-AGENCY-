@@ -1,20 +1,44 @@
-# NOTHING GROW – Local Multi-Agent Assistant
+# NOTHING GROW – DEMON Local Command Centre
 
-**Version:** 0.7.0 (sequential specialist workflow and review stage)  
-**Goal:** A practical, local-first, ₹0 multi-agent assistant with an optional on-device language model.
+**Version:** 0.8.0 (DEMON dashboard prototype)  
+**Goal:** Android/Termux-first, local-first, ₹0 multi-agent assistant with an optional on-device language model.
+
+## DEMON v0.8 dashboard prototype
+
+DEMON adds a loopback-only browser dashboard that can:
+- accept a text task from the phone browser;
+- route it to one of the five existing specialist roles;
+- show timestamped activity events and the selected agent;
+- display the completed draft and deterministic quality-check result;
+- optionally read the result aloud using the Android browser's installed text-to-speech voice;
+- use template mode by default for fast results, or one local AI request for a slower on-device draft.
+
+Start the dashboard from the repository root in Termux:
+
+```bash
+python -m demon.dashboard
+```
+
+Open this address in the browser on the same phone:
+
+```text
+http://127.0.0.1:8765
+```
+
+Keep the Termux dashboard session running. Press CTRL+C in that session to stop it. The dashboard binds only to 127.0.0.1 and is not exposed to the local Wi-Fi network.
+
+The dashboard uses the existing `MasterAgent.run()` path, which makes one local-model request when the "Use local Qwen brain" option is enabled. It does not run the three-request v0.7 workflow by default, avoiding the extra latency seen on low-memory phones.
 
 ## Agents and workflow
 
 Five specialist roles: Research, Coding, Content, Business and General. The Master Agent can route tasks automatically or accept a selected specialist.
 
-Version 0.7 adds a transparent three-stage workflow:
+The v0.7 workflow API still supports three sequential stages:
 1. **Plan:** General role creates a short plan and identifies assumptions or missing evidence.
 2. **Specialist draft:** selected specialist prepares the task-specific draft.
 3. **Review and revision:** General role critiques the draft for unsupported claims, gaps, contradictions and uncertainty, then attempts a concise revision.
 
 With local AI enabled, each stage makes a separate request to the same on-device model. This is sequential role prompting, not independent agents or independent model consensus. The small model can miss errors or introduce new ones. Review is not factual verification.
-
-Template mode exposes the same stages, but explicitly says no AI critique or factual verification was performed.
 
 ## Capabilities and limitations
 
@@ -23,9 +47,9 @@ Template mode exposes the same stages, but explicitly says no AI critique or fac
 - Content creates original drafts and metadata.
 - Business creates lean offers and validation plans; it does not contact customers.
 - General plans and reviews drafts.
-- Workflow returns stage-by-stage outputs, a deterministic text-quality review and execution/approval flags.
-
-Deterministic review checks simple text patterns such as short drafts, placeholders, unsupported research claims and fictional team assumptions. It does not prove facts, logic, code or recommendations are correct.
+- The dashboard displays task status and events, but the event log is not a hidden chain-of-thought or proof of real-world actions.
+- The dashboard does not control Android apps, read notifications, access messages, or tap/type on the phone.
+- No always-listening wake-word service or microphone input is included in v0.8. The read-aloud button uses browser text-to-speech when available.
 
 ## Local AI mode
 
@@ -35,19 +59,7 @@ The Termux setup uses llama.cpp and a Qwen3 0.6B Q4_0 GGUF model. Keep the serve
 llama-server -m ~/models/qwen3-0.6b-q4_0.gguf --host 127.0.0.1 --port 8080 -c 2048 -t 4
 ```
 
-In another session:
-```bash
-python -m nothing_grow --ai --agent coding "Create a test strategy"
-```
-
-The workflow API:
-```python
-from nothing_grow.orchestrator import MasterAgent
-result = MasterAgent().run_workflow("Create a test strategy", agent="coding", use_ai=True)
-print(result)
-```
-
-The workflow makes three sequential local model requests. No cloud fallback is used.
+The dashboard can run in another Termux session. Template mode works without the model server; the local Qwen option requires it.
 
 ## Setup and tests
 
@@ -57,16 +69,28 @@ git clone https://github.com/nothingxbantix0987-gif/NOTHING-GROW-AGENTIC-AI-AGEN
 cd NOTHING-GROW-AGENTIC-AI-AGENCY-
 python -m unittest discover -s tests -v
 python -m nothing_grow --list-agents
+python -m demon.dashboard
 ```
+
+## Next Android integration stages
+
+1. Add offline speech recognition and a wake-word detector that runs only as a visible Android foreground service with an ongoing microphone notification.
+2. Build a native Android companion layer for explicitly granted app/navigation actions.
+3. Add a narrow allowlist of low-risk actions and a visible approval screen for sensitive actions.
+4. Add screen interaction only through user-granted Android accessibility permission, with clear status and a stop control.
+
+A browser page cannot reliably provide an always-on wake word after it is backgrounded. Android background microphone limits, battery use, model size and device compatibility must be tested on the actual phone. Offline wake-word and speech recognition models must be verified before claiming they work.
 
 ## Privacy and approval
 
 - Core code uses only the Python standard library.
 - No paid APIs, subscriptions, trial credits or billing are required.
 - Local AI endpoint must use loopback (127.0.0.1 / localhost).
+- The dashboard binds only to loopback.
 - No messages, publishing, spending, external account changes or code execution are performed.
-- External actions remain disabled and require a separately implemented human approval gate.
+- Future Android actions must use explicit Android permissions and an approval gate for sensitive operations.
+- Do not grant accessibility or microphone permissions to unreviewed code.
 
 ## Honest limitations
 
-The 0.6B model may produce shallow, incorrect or incomplete output. Three sequential prompts increase latency and do not guarantee better answers. Live web research, source retrieval, factual verification, code execution, publishing, background operation and Android app control are not included. All results require human review.
+The 0.6B model may produce shallow, incorrect or incomplete output. Three sequential prompts increase latency and do not guarantee better answers. Live web research, source retrieval, factual verification, code execution, publishing, background operation, wake-word listening and Android app control are not implemented in this prototype. All results require human review.
