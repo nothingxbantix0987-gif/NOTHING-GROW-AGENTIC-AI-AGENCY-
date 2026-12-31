@@ -4,6 +4,8 @@ This prototype supports text tasks and optional one-call local AI drafts.
 It does not control Android or implement always-on wake-word listening.
 """
 import json
+import shutil
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +25,10 @@ class DemonController:
         }
         self._next_id = 1
         self._chat_history = []
+        self._voice_stop = threading.Event()
+        self._voice_thread = None
+        self._voice_process = None
+        self._voice_state = {"active": False, "status": "off", "transcript": "", "reply": "", "error": None}
 
     def _event(self, name, message, agent=None):
         with self._lock:
@@ -104,6 +110,108 @@ class DemonController:
             self._chat_history = self._chat_history[-20:]
         return {"reply": answer, "turns_kept": len(self._chat_history) // 2}
 
+    def speak_test(self):
+        command = shutil.which("termux-tts-speak")
+        if not command:
+            raise RuntimeError("Termux:API is not ready. Install the Termux:API Android add-on, then run: pkg install termux-api")
+        result = subprocess.run(
+            [command, "-s", "MUSIC", "-p", "0.82", "-r", "0.92",
+             "Namaste. Main DEMON hoon. Meri awaaz ka test chal raha hai."],
+            capture_output=True, text=True, timeout=30,
+        )
+        if result.returncode:
+            raise RuntimeError((result.stderr or result.stdout or "Android TTS failed.").strip())
+        return {"status": "speaking"}
+
+    def voice_snapshot(self):
+        with self._lock:
+            return dict(self._voice_state)
+
+    def start_voice(self):
+        missing = [name for name in ("termux-speech-to-text", "termux-tts-speak") if not shutil.which(name)]
+        if missing:
+            raise RuntimeError("Termux:API is not ready. Install the Termux:API Android add-on, then run: pkg install termux-api")
+        with self._lock:
+            if self._voice_state["active"]:
+                return {"status": "already_running"}
+            self._voice_stop.clear()
+            self._voice_state = {"active": True, "status": "starting", "transcript": "", "reply": "", "error": None}
+            self._voice_thread = threading.Thread(target=self._voice_loop, daemon=True)
+            self._voice_thread.start()
+        return {"status": "starting"}
+
+    def stop_voice(self):
+        self._voice_stop.set()
+        with self._lock:
+            process = self._voice_process
+            if self._voice_state["active"]:
+                self._voice_state["status"] = "stopping"
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+        return {"status": "stopping"}
+
+    def _voice_loop(self):
+        command = shutil.which("termux-speech-to-text")
+        tts = shutil.which("termux-tts-speak")
+        try:
+            while not self._voice_stop.is_set():
+                with self._lock:
+                    self._voice_state["status"] = "listening"
+                process = subprocess.Popen(
+                    [command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                )
+                with self._lock:
+                    self._voice_process = process
+                while process.poll() is None and not self._voice_stop.wait(0.2):
+                    pass
+                if self._voice_stop.is_set() and process.poll() is None:
+                    process.terminate()
+                try:
+                    stdout, stderr = process.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    stdout, stderr = process.communicate()
+                with self._lock:
+                    self._voice_process = None
+                if self._voice_stop.is_set():
+                    break
+                transcript = (stdout or "").strip().splitlines()
+                transcript = transcript[-1].strip() if transcript else ""
+                if not transcript:
+                    with self._lock:
+                        self._voice_state["status"] = "No speech captured. Listening again…"
+                    continue
+                with self._lock:
+                    self._voice_state["transcript"] = transcript
+                    self._voice_state["status"] = "thinking"
+                result = self.chat(transcript)
+                reply = str(result.get("reply", "")).strip()
+                with self._lock:
+                    self._voice_state["reply"] = reply
+                    self._voice_state["status"] = "speaking"
+                spoken = subprocess.run(
+                    [tts, "-s", "MUSIC", "-p", "0.82", "-r", "0.92", reply[:1400]],
+                    capture_output=True, text=True, timeout=120,
+                )
+                if spoken.returncode:
+                    raise RuntimeError((spoken.stderr or spoken.stdout or "Android TTS failed.").strip())
+        except subprocess.TimeoutExpired:
+            with self._lock:
+                self._voice_state["error"] = "Voice service timed out. Check the Android speech/TTS service."
+        except Exception as exc:
+            with self._lock:
+                self._voice_state["error"] = str(exc)
+        finally:
+            with self._lock:
+                self._voice_process = None
+                self._voice_state["active"] = False
+                self._voice_state["status"] = "stopped" if self._voice_stop.is_set() else (
+                    "error" if self._voice_state["error"] else "idle"
+                )
+
     def snapshot(self):
         with self._lock:
             return json.loads(json.dumps(self._state))
@@ -178,8 +286,8 @@ body:after{background:radial-gradient(ellipse at 50% 18%,rgba(67,218,255,.11),tr
 <div class="top"><div class="brand">DEMON</div><span class="pill">LOCAL COMMAND CENTRE</span></div>
 <div class="panel" style="border-color:#627ee8;text-align:center"><h3 style="margin-top:0">DEMON VOICE OUTPUT</h3><p class="muted">Tap once to make DEMON speak through your phone speaker.</p><button id="voiceTestTop" type="button" style="font-size:16px;padding:14px 22px">🔊 PLAY DEMON VOICE TEST</button><p id="voiceDiag" class="muted">Voice engine not tested yet.</p></div>
 <div class="panel" style="text-align:center"><div class="orb">◉</div><h2 style="margin:4px">Your command centre</h2><div class="muted">Text commands • Agent activity • Local AI option</div><p class="status" id="status">System idle</p></div>
-<section class="command-panel" id="commandPanel"><div class="command-heading"><span class="command-kicker">01 / DIRECT INPUT</span><h2>COMMAND CENTRE</h2><p>Give DEMON a task. Chat and agent activity remain in their own panels.</p></div><textarea id="task" placeholder="Type a command for DEMON…"></textarea><div class="command-options"><label><input id="ai" type="checkbox"> Use local Qwen brain</label><span class="command-local">LOCAL PROCESSING</span></div><div class="actions command-actions"><button id="send">▶ EXECUTE COMMAND</button><button id="talk" type="button">🎙 SPEAK COMMAND</button><button id="wake" type="button">WAKE MODE: OFF</button></div><p class="muted" id="voiceStatus">Voice is off. Tap Speak command, or enable wake mode while this page stays open.</p><span class="muted" id="hint">Template mode is instant; local AI creates a richer draft but depends on phone speed.</span></section>
-<div class="panel"><h3>Talk with DEMON</h3><div id="chatLog" class="output muted">Start a conversation. Chat uses your local Qwen model and keeps recent turns while this dashboard process stays running.</div><textarea id="chatMessage" placeholder="Type a message, or start voice chat…"></textarea><div class="actions"><button id="chatSend" type="button">Send message</button><button id="voiceChat" type="button">🎧 Start voice chat</button><button id="voiceTest" type="button">🔊 Test DEMON voice</button><button id="voiceStop" type="button" disabled>Stop voice chat</button></div><p class="muted" id="chatStatus">Voice chat uses Chrome speech recognition and Android browser text-to-speech.</p></div>
+<section class="command-panel" id="commandPanel"><div class="command-heading"><span class="command-kicker">01 / DIRECT INPUT</span><h2>COMMAND CENTRE</h2><p>Give DEMON a task. Chat and agent activity remain in their own panels.</p></div><textarea id="task" placeholder="Type a command for DEMON…"></textarea><div class="command-options"><label><input id="ai" type="checkbox"> Use local Qwen brain</label><span class="command-local">LOCAL PROCESSING</span></div><div class="actions command-actions"><button id="send">▶ EXECUTE COMMAND</button><button id="voiceMaster" type="button">⚡ START DEMON</button></div><p class="muted" id="voiceStatus">One button starts voice input → local Qwen → spoken reply. Termux:API required.</p><span class="muted" id="hint">Template mode is instant; local AI creates a richer draft but depends on phone speed.</span></section>
+<div class="panel"><h3>Talk with DEMON</h3><div id="chatLog" class="output muted">Start a conversation. Chat uses your local Qwen model and keeps recent turns while this dashboard process stays running.</div><textarea id="chatMessage" placeholder="Type a message, or start voice chat…"></textarea><div class="actions"><button id="chatSend" type="button">Send message</button></div><div hidden><button id="talk" type="button"></button><button id="wake" type="button"></button><button id="voiceChat" type="button"></button><button id="voiceTest" type="button"></button><button id="voiceStop" type="button" disabled></button></div><p class="muted" id="chatStatus">Voice chat uses Chrome speech recognition and Android browser text-to-speech.</p></div>
 <div class="panel"><h3>Live agent activity</h3><div id="events" class="muted">No task running yet.</div></div>
 <div class="panel"><h3>Agent output</h3><div id="output" class="output muted">Your result will appear here.</div><div class="actions"><button id="speak" disabled>Read reply aloud</button></div><p class="muted">Read-aloud uses Android browser text-to-speech. Voice input uses Chrome's speech recognition service when available; it may need internet and is not guaranteed to work offline. Wake mode listens only while this page remains open and visible.</p></div>
 <div class="muted">DEMON v0.8 prototype • Loopback only • No Android actions are enabled.</div>
@@ -225,32 +333,15 @@ async function sendChat(message,fromWake=false){if(!message.trim()||chatBusy)ret
 $('chatSend').onclick=()=>sendChat($('chatMessage').value);
 $('chatMessage').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat($('chatMessage').value)}});
 $('voiceChat').onclick=()=>{if(!SpeechRecognition){$('chatStatus').textContent='Speech recognition unavailable. Use text chat.';return}chatListening=true;$('voiceChat').disabled=true;$('voiceStop').disabled=false;$('chatStatus').textContent='DEMON is greeting you, then listening.';speakDemon('Namaste. DEMON mein aapka swagat hai. Main sun raha hoon. Boliye.',()=>{if(chatListening)listenChatTurn()})};
-$('voiceTestTop').onclick=()=>{
- const diag=$('voiceDiag');
- if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){
-  diag.textContent='ERROR: This browser does not expose Text-to-Speech. Open this page in updated Chrome and check Android Text-to-speech settings.';
-  return;
- }
- const synth=window.speechSynthesis;
- const voices=synth.getVoices();
- diag.textContent='Speech engine found. Available voices: '+voices.length+'. Starting spoken test…';
- const message='Namaste. Main DEMON hoon. Meri awaaz ka test chal raha hai.';
- const utterance=new SpeechSynthesisUtterance(message);
- const hindi=voices.filter(v=>/^hi([_-]|$)/i.test(v.lang)||/hindi/i.test(v.name));
- const chosen=hindi.find(v=>/male|ravi|hemant|madhur|man/i.test(v.name))||hindi[0]||voices.find(v=>v.default)||voices[0];
- if(chosen){utterance.voice=chosen;utterance.lang=chosen.lang;diag.textContent+=' Using '+chosen.name+' ('+chosen.lang+').';}
- else{utterance.lang='hi-IN';diag.textContent+=' No listed voice; requesting Android Hindi voice.';}
- utterance.pitch=0.72;utterance.rate=0.90;utterance.volume=1;
- utterance.onstart=()=>{diag.textContent+=' Speaking now. Turn up media volume.';};
- utterance.onend=()=>{diag.textContent+=' Test finished.';};
- utterance.onerror=e=>{diag.textContent='TTS ERROR: '+e.error+'. Check Android Settings > Accessibility > Text-to-speech output, install/select a speech engine, and raise media volume.';};
- synth.cancel();synth.resume();synth.speak(utterance);
-};
-$('voiceTest').onclick=()=>speakDemon('Namaste. Main DEMON hoon. Ab meri awaaz test ho rahi hai.');
+$('voiceTestTop').onclick=async()=>{const diag=$('voiceDiag');diag.textContent='Testing Android system voice…';try{const r=await fetch('/api/voice/test',{method:'POST'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Voice test failed');diag.textContent='Android TTS test sent. Check phone media volume and selected TTS voice.'}catch(e){diag.textContent=e.message}};
+$('voiceTest').onclick=()=>fetch('/api/voice/test',{method:'POST'}).then(r=>r.json()).then(d=>{$('chatStatus').textContent=d.error||'Android voice test sent.'});
 $('voiceStop').onclick=()=>{chatListening=false;if(recognition){try{recognition.stop()}catch(e){}}if('speechSynthesis'in window)window.speechSynthesis.cancel();$('voiceChat').disabled=false;$('voiceStop').disabled=true;$('chatStatus').textContent='Voice chat stopped.'};
 function listenChatTurn(){if(!chatListening||chatBusy)return;try{const r=new SpeechRecognition();r.lang='hi-IN';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;recognition=r;r.onresult=e=>{const msg=e.results[0][0].transcript.trim();$('chatStatus').textContent='You: '+msg;sendChat(msg)};r.onerror=e=>{$('chatStatus').textContent='Mic error: '+e.error;chatListening=false;$('voiceChat').disabled=false;$('voiceStop').disabled=true};r.onend=()=>{if(chatListening&&!chatBusy)setTimeout(listenChatTurn,700)};r.start()}catch(e){$('chatStatus').textContent='Could not start microphone: '+e.message;chatListening=false;$('voiceChat').disabled=false;$('voiceStop').disabled=true}}
 $('speak').onclick=()=>speakDemon(lastText.slice(0,4500));
-let welcomeAttempted=false;function pageWelcome(){if(welcomeAttempted||document.visibilityState!=='visible')return;welcomeAttempted=true;speakDemon('Namaste. DEMON mein aapka swagat hai. Voice conversation shuru karne ke liye Start voice chat dabaiye.')}window.addEventListener('load',()=>setTimeout(pageWelcome,900));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){welcomeAttempted=false;setTimeout(pageWelcome,700)}else if('speechSynthesis'in window){window.speechSynthesis.cancel()}});refresh();setInterval(refresh,1000);
+$('voiceMaster').onclick=async()=>{const button=$('voiceMaster');if(button.dataset.active==='1'){button.disabled=true;try{await fetch('/api/voice/stop',{method:'POST'});$('voiceStatus').textContent='Stopping after the current speech step…'}catch(e){$('voiceStatus').textContent=e.message}finally{button.disabled=false}return}button.disabled=true;$('voiceStatus').textContent='Starting Android voice assistant…';try{const r=await fetch('/api/voice/start',{method:'POST'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not start voice assistant');button.dataset.active='1';button.textContent='■ STOP DEMON';$('voiceStatus').textContent='DEMON is starting. Speak when Android opens the microphone prompt.'}catch(e){$('voiceStatus').textContent=e.message;button.dataset.active='0';button.textContent='⚡ START DEMON'}finally{button.disabled=false}};
+async function refreshVoice(){try{const r=await fetch('/api/voice/status');const s=await r.json();const b=$('voiceMaster');b.dataset.active=s.active?'1':'0';b.textContent=s.active?'■ STOP DEMON':'⚡ START DEMON';if(s.active){$('voiceStatus').textContent='DEMON '+s.status+'. '+(s.transcript?'Heard: '+s.transcript:'')+(s.reply?' | Reply ready.':'')}else if(s.error){$('voiceStatus').textContent='Voice error: '+s.error}else if(s.status==='stopped'){$('voiceStatus').textContent='DEMON voice stopped.'}}catch(e){$('voiceStatus').textContent='Voice status unavailable.'}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'&&'speechSynthesis'in window){window.speechSynthesis.cancel()}});
+refresh();refreshVoice();setInterval(refresh,1000);setInterval(refreshVoice,800);
 </script></body></html>'''
 
 
@@ -277,10 +368,24 @@ class DemonHandler(BaseHTTPRequestHandler):
             return self._send(200, HTML, "text/html; charset=utf-8")
         if path == "/api/status":
             return self._send(200, self.controller.snapshot())
+        if path == "/api/voice/status":
+            return self._send(200, self.controller.voice_snapshot())
         self._send(404, {"error": "Not found"})
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/voice/start":
+            try:
+                return self._send(202, self.controller.start_voice())
+            except RuntimeError as exc:
+                return self._send(503, {"error": str(exc)})
+        if path == "/api/voice/stop":
+            return self._send(200, self.controller.stop_voice())
+        if path == "/api/voice/test":
+            try:
+                return self._send(200, self.controller.speak_test())
+            except (RuntimeError, subprocess.TimeoutExpired) as exc:
+                return self._send(503, {"error": str(exc)})
         if path == "/api/chat":
             try:
                 size = int(self.headers.get("Content-Length", "0"))
