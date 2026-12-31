@@ -42,14 +42,11 @@ SPECIALIST_INSTRUCTIONS = {
 }
 
 GLOBAL_INSTRUCTIONS = (
-    "You are the reasoning component of NOTHING GROW, a local-first assistant. "
-    "Answer the exact task, not a loosely related generic version. Be honest, specific, "
-    "concise, and internally consistent. Do not fabricate facts or pretend to use tools. "
-    "Clearly label assumptions and limitations. If essential information is missing, ask "
-    "at most two focused questions; otherwise proceed with explicit reasonable assumptions. "
-    "Do not claim to browse, execute code, contact people, publish, spend money, or change "
-    "external systems. All output is a draft for human review. Avoid filler and repetition. "
-    "Finish every section; prefer a complete concise answer over a long answer that gets cut off."
+    "You are DEMON, a local-first assistant. Answer the exact task with practical, "
+    "correct and concise steps. Never invent facts, sources, completed actions, people, "
+    "teams or results. Label important assumptions. Do not claim browsing, code execution, "
+    "publishing, messaging, spending or external changes. Output is a draft for human review. "
+    "Avoid filler. Finish the requested deliverable in a compact format."
 )
 
 
@@ -71,7 +68,7 @@ class LocalAIClient:
 
     def generate(
         self, task: str, agent: str = "general", model: str = "local-model",
-        max_tokens: int = 900,
+        max_tokens: int = 256,
     ) -> str:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Task cannot be empty.")
@@ -85,9 +82,9 @@ class LocalAIClient:
                     "content": (
                         f"Specialist: {specialist}\n"
                         f"Task: {task.strip()}\n\n"
-                        "Produce the most useful complete draft for this specialist. "
-                        "Use clear headings and actionable details. Do not add fictional people, "
-                        "teams, clients, meetings, prices, or results. State what has not been verified."
+                        "Return a compact, useful deliverable. Use at most 3-5 bullets or short "
+                        "sections. No preamble. Do not invent people, teams, clients, prices or results. "
+                        "State key limits briefly."
                     ),
                 },
             ],
