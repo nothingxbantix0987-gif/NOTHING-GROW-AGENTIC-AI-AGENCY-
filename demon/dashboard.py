@@ -22,6 +22,7 @@ class DemonController:
             "events": [], "result": None, "error": None,
         }
         self._next_id = 1
+        self._chat_history = []
 
     def _event(self, name, message, agent=None):
         with self._lock:
@@ -80,6 +81,29 @@ class DemonController:
                 self._state["status"] = "failed"
             self._event("failed", "Unexpected internal error. Check the Termux output.")
 
+    def chat(self, message):
+        if not isinstance(message, str) or not message.strip():
+            raise ValueError("Message cannot be empty.")
+        message = message.strip()[:3000]
+        with self._lock:
+            history = list(self._chat_history[-10:])
+        transcript = "\\n".join(
+            ("User: " if role == "user" else "DEMON: ") + content
+            for role, content in history
+        )
+        prompt = (
+            "Continue this natural conversation as DEMON. Reply in the same language "
+            "as the latest user message. Be concise, conversational and useful. "
+            "Use the recent conversation for context. Do not claim to perform actions.\\n\\n"
+            + (transcript + "\\n" if transcript else "")
+            + "User: " + message + "\\nDEMON:"
+        )
+        answer = self.master.ai_client.generate(prompt, agent="general", max_tokens=320)
+        with self._lock:
+            self._chat_history.extend([("user", message), ("assistant", answer)])
+            self._chat_history = self._chat_history[-20:]
+        return {"reply": answer, "turns_kept": len(self._chat_history) // 2}
+
     def snapshot(self):
         with self._lock:
             return json.loads(json.dumps(self._state))
@@ -93,6 +117,7 @@ HTML = r'''<!doctype html>
 <div class="top"><div class="brand">DEMON</div><span class="pill">LOCAL COMMAND CENTRE</span></div>
 <div class="panel" style="text-align:center"><div class="orb">◉</div><h2 style="margin:4px">Your command centre</h2><div class="muted">Text commands • Agent activity • Local AI option</div><p class="status" id="status">System idle</p></div>
 <div class="panel"><h3>Give DEMON a task</h3><textarea id="task" placeholder="Example: Create a practical test strategy for my beginner Python project."></textarea><p><label><input id="ai" type="checkbox"> Use local Qwen brain (one compact AI request)</label></p><div class="actions"><button id="send">Assign task</button><button id="talk" type="button">🎙 Speak command</button><button id="wake" type="button">Wake mode: OFF</button></div><p class="muted" id="voiceStatus">Voice is off. Tap Speak command, or enable wake mode while this page stays open.</p><span class="muted" id="hint">Template mode is instant; local AI creates a richer draft but depends on phone speed.</span></div>
+<div class="panel"><h3>Talk with DEMON</h3><div id="chatLog" class="output muted">Start a conversation. Chat uses your local Qwen model and keeps recent turns while this dashboard process stays running.</div><textarea id="chatMessage" placeholder="Type a message, or start voice chat…"></textarea><div class="actions"><button id="chatSend" type="button">Send message</button><button id="voiceChat" type="button">🎧 Start voice chat</button><button id="voiceStop" type="button" disabled>Stop voice chat</button></div><p class="muted" id="chatStatus">Voice chat uses Chrome speech recognition and Android browser text-to-speech.</p></div>
 <div class="panel"><h3>Live agent activity</h3><div id="events" class="muted">No task running yet.</div></div>
 <div class="panel"><h3>Agent output</h3><div id="output" class="output muted">Your result will appear here.</div><div class="actions"><button id="speak" disabled>Read reply aloud</button></div><p class="muted">Read-aloud uses Android browser text-to-speech. Voice input uses Chrome's speech recognition service when available; it may need internet and is not guaranteed to work offline. Wake mode listens only while this page remains open and visible.</p></div>
 <div class="muted">DEMON v0.8 prototype • Loopback only • No Android actions are enabled.</div>
@@ -110,6 +135,12 @@ async function refresh(){try{const r=await fetch('/api/status');const s=await r.
 $('send').onclick=()=>{const task=$('task').value.trim();if(task)submitTask(task)};
 $('talk').onclick=()=>{if(!voiceSupported()){$('voiceStatus').textContent='Speech recognition is not supported in this browser. Try current Chrome.';return}if(wakeEnabled)stopVoice();$('talk').disabled=true;try{recognition=makeRecognition();voiceBusy=true;recognition.start()}catch(e){voiceBusy=false;$('talk').disabled=false;$('voiceStatus').textContent='Could not start microphone. Check site permission.'}};
 $('wake').onclick=()=>{if(!voiceSupported()){$('voiceStatus').textContent='Speech recognition is not supported in this browser.';return}if(wakeEnabled){stopVoice();return}wakeEnabled=true;$('wake').textContent='Wake mode: ON';$('voiceStatus').textContent='Starting wake listener…';startWakeListen()};
+async function sendChat(message){if(!message.trim()||chatBusy)return;chatBusy=true;$('chatSend').disabled=true;$('chatStatus').textContent='DEMON is thinking on local Qwen…';$('chatLog').textContent+='\\n\\nYou: '+message;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Chat request failed');$('chatLog').textContent+='\\nDEMON: '+data.reply;$('chatMessage').value='';if(chatListening)speakDemon(data.reply)}catch(e){$('chatStatus').textContent=e.message;$('chatLog').textContent+='\\n[Error: '+e.message+']'}finally{chatBusy=false;$('chatSend').disabled=false}}
+$('chatSend').onclick=()=>sendChat($('chatMessage').value);
+$('chatMessage').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat($('chatMessage').value)}});
+$('voiceChat').onclick=()=>{if(!SpeechRecognition){$('chatStatus').textContent='Speech recognition unavailable. Use text chat.';return}chatListening=true;$('voiceChat').disabled=true;$('voiceStop').disabled=false;$('chatStatus').textContent='Voice chat active. Speak naturally.';listenChatTurn()};
+$('voiceStop').onclick=()=>{chatListening=false;if(recognition){try{recognition.stop()}catch(e){}}if('speechSynthesis'in window)window.speechSynthesis.cancel();$('voiceChat').disabled=false;$('voiceStop').disabled=true;$('chatStatus').textContent='Voice chat stopped.'};
+function listenChatTurn(){if(!chatListening||chatBusy)return;try{const r=new SpeechRecognition();r.lang='hi-IN';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;recognition=r;r.onresult=e=>{const msg=e.results[0][0].transcript.trim();$('chatStatus').textContent='You: '+msg;sendChat(msg)};r.onerror=e=>{$('chatStatus').textContent='Mic error: '+e.error;chatListening=false;$('voiceChat').disabled=false;$('voiceStop').disabled=true};r.onend=()=>{if(chatListening&&!chatBusy)setTimeout(listenChatTurn,700)};r.start()}catch(e){$('chatStatus').textContent='Could not start microphone: '+e.message;chatListening=false;$('voiceChat').disabled=false;$('voiceStop').disabled=true}}
 $('speak').onclick=()=>speakDemon(lastText.slice(0,4500));
 refresh();setInterval(refresh,1000);
 </script></body></html>'''
@@ -141,7 +172,19 @@ class DemonHandler(BaseHTTPRequestHandler):
         self._send(404, {"error": "Not found"})
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/task":
+        path = urlparse(self.path).path
+        if path == "/api/chat":
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if size < 1 or size > 12000:
+                    return self._send(413, {"error": "Chat message is empty or too large."})
+                data = json.loads(self.rfile.read(size).decode("utf-8"))
+                return self._send(200, self.controller.chat(data.get("message", "")))
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self._send(400, {"error": str(exc)})
+            except LocalAIError as exc:
+                return self._send(503, {"error": str(exc)})
+        if path != "/api/task":
             return self._send(404, {"error": "Not found"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
