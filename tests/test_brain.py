@@ -55,6 +55,21 @@ class LocalAIClientTests(unittest.TestCase):
         self.assertIn("live sources were not fetched", sent["messages"][0]["content"])
 
     @patch("nothing_grow.brain.urlopen")
+    def test_all_five_specialists_receive_distinct_role_instructions(self, mock_urlopen):
+        agents = ("research", "coding", "content", "business", "general")
+        for agent in agents:
+            mock_urlopen.return_value = FakeResponse({
+                "choices": [{"message": {"content": f"{agent} draft"}, "finish_reason": "stop"}]
+            })
+            result = LocalAIClient().generate("Prepare a short specialist work plan.", agent=agent)
+            self.assertEqual(result, f"{agent} draft")
+            sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+            system_prompt = sent["messages"][0]["content"].lower()
+            self.assertIn("specialist", system_prompt)
+            self.assertIn(f"specialist: {agent}", sent["messages"][1]["content"].lower())
+            self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
+
+    @patch("nothing_grow.brain.urlopen")
     def test_marks_output_limit_truncation(self, mock_urlopen):
         mock_urlopen.return_value = FakeResponse({
             "choices": [{"message": {"content": "Partial answer"}, "finish_reason": "length"}]
