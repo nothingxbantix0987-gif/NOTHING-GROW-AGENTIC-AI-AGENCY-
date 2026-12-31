@@ -69,6 +69,9 @@ git clone https://github.com/nothingxbantix0987-gif/NOTHING-GROW-AGENTIC-AI-AGEN
 cd NOTHING-GROW-AGENTIC-AI-AGENCY-
 python -m unittest discover -s tests -v
 python -m nothing_grow --list-agents
+python -m demon.check_agents
+# Optional second live pass across all five specialists:
+python -m demon.check_agents --repeat 2
 python -m demon.dashboard
 ```
 
