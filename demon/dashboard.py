@@ -60,7 +60,7 @@ class DemonController:
             if use_ai:
                 self._event(
                     "local_model",
-                    "Sending one concise request to the on-device model. This may take time.",
+                    "Quick mode: one specialist request with a capped output budget. Waiting for the phone model.",
                     selected,
                 )
             result = self.master.run(task, agent=selected, use_ai=use_ai)
@@ -92,7 +92,7 @@ HTML = r'''<!doctype html>
 </style></head><body>
 <div class="top"><div class="brand">DEMON</div><span class="pill">LOCAL COMMAND CENTRE</span></div>
 <div class="panel" style="text-align:center"><div class="orb">◉</div><h2 style="margin:4px">Your command centre</h2><div class="muted">Text commands • Agent activity • Local AI option</div><p class="status" id="status">System idle</p></div>
-<div class="panel"><h3>Give DEMON a task</h3><textarea id="task" placeholder="Example: Create a practical test strategy for my beginner Python project."></textarea><p><label><input id="ai" type="checkbox"> Use local Qwen brain (slower; one AI request)</label></p><button id="send">Assign task</button><span class="muted" id="hint">Template mode is faster and works without llama-server.</span></div>
+<div class="panel"><h3>Give DEMON a task</h3><textarea id="task" placeholder="Example: Create a practical test strategy for my beginner Python project."></textarea><p><label><input id="ai" type="checkbox"> Use local Qwen brain (one compact AI request)</label></p><button id="send">Assign task</button><span class="muted" id="hint">Template mode is instant; local AI creates a richer draft but depends on phone speed.</span></div>
 <div class="panel"><h3>Live agent activity</h3><div id="events" class="muted">No task running yet.</div></div>
 <div class="panel"><h3>Agent output</h3><div id="output" class="output muted">Your result will appear here.</div><div class="actions"><button id="speak" disabled>Read reply aloud</button></div><p class="muted">Speech uses the Android browser's available text-to-speech voice. No microphone or wake-word listener is active in this prototype.</p></div>
 <div class="muted">DEMON v0.8 prototype • Loopback only • No Android actions are enabled.</div>
