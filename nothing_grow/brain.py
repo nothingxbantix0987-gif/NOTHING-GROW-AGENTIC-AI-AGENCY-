@@ -69,7 +69,10 @@ class LocalAIClient:
         if parsed.username or parsed.password:
             raise LocalAIError("Credentials in the local endpoint URL are not supported.")
 
-    def generate(self, task: str, agent: str = "general", model: str = "local-model") -> str:
+    def generate(
+        self, task: str, agent: str = "general", model: str = "local-model",
+        max_tokens: int = 900,
+    ) -> str:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("Task cannot be empty.")
         specialist = agent if agent in SPECIALIST_INSTRUCTIONS else "general"
@@ -89,7 +92,7 @@ class LocalAIClient:
                 },
             ],
             "temperature": 0.25,
-            "max_tokens": 900,
+            "max_tokens": max(64, min(int(max_tokens), 900)),
             "stream": False,
             # Qwen3 defaults to a reasoning/thinking mode on many llama.cpp
             # builds. Disable it so the API returns a concise user-facing answer.
