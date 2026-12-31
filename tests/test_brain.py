@@ -45,6 +45,15 @@ class LocalAIClientTests(unittest.TestCase):
         self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
 
     @patch("nothing_grow.brain.urlopen")
+    def test_compact_agent_check_can_limit_output_tokens(self, mock_urlopen):
+        mock_urlopen.return_value = FakeResponse({
+            "choices": [{"message": {"content": "Short draft."}, "finish_reason": "stop"}]
+        })
+        LocalAIClient().generate("Check one agent", agent="coding", max_tokens=160)
+        sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(sent["max_tokens"], 160)
+
+    @patch("nothing_grow.brain.urlopen")
     def test_specialist_instruction_changes_by_agent(self, mock_urlopen):
         mock_urlopen.return_value = FakeResponse({
             "choices": [{"message": {"content": "Research draft."}, "finish_reason": "stop"}]
