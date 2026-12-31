@@ -87,16 +87,16 @@ class DemonController:
         message = message.strip()[:3000]
         with self._lock:
             history = list(self._chat_history[-10:])
-        transcript = "\\n".join(
+        transcript = "\n".join(
             ("User: " if role == "user" else "DEMON: ") + content
             for role, content in history
         )
         prompt = (
             "Continue this natural conversation as DEMON. Reply in the same language "
             "as the latest user message. Be concise, conversational and useful. "
-            "Use the recent conversation for context. Do not claim to perform actions.\\n\\n"
-            + (transcript + "\\n" if transcript else "")
-            + "User: " + message + "\\nDEMON:"
+            "Use the recent conversation for context. Do not claim to perform actions.\n\n"
+            + (transcript + "\n" if transcript else "")
+            + "User: " + message + "\nDEMON:"
         )
         answer = self.master.ai_client.generate(prompt, agent="general", max_tokens=320)
         with self._lock:
@@ -135,7 +135,7 @@ async function refresh(){try{const r=await fetch('/api/status');const s=await r.
 $('send').onclick=()=>{const task=$('task').value.trim();if(task)submitTask(task)};
 $('talk').onclick=()=>{if(!voiceSupported()){$('voiceStatus').textContent='Speech recognition is not supported in this browser. Try current Chrome.';return}if(wakeEnabled)stopVoice();$('talk').disabled=true;try{recognition=makeRecognition();voiceBusy=true;recognition.start()}catch(e){voiceBusy=false;$('talk').disabled=false;$('voiceStatus').textContent='Could not start microphone. Check site permission.'}};
 $('wake').onclick=()=>{if(!voiceSupported()){$('voiceStatus').textContent='Speech recognition is not supported in this browser.';return}if(wakeEnabled){stopVoice();return}wakeEnabled=true;$('wake').textContent='Wake mode: ON';$('voiceStatus').textContent='Starting wake listener…';startWakeListen()};
-async function sendChat(message){if(!message.trim()||chatBusy)return;chatBusy=true;$('chatSend').disabled=true;$('chatStatus').textContent='DEMON is thinking on local Qwen…';$('chatLog').textContent+='\\n\\nYou: '+message;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Chat request failed');$('chatLog').textContent+='\\nDEMON: '+data.reply;$('chatMessage').value='';if(chatListening)speakDemon(data.reply)}catch(e){$('chatStatus').textContent=e.message;$('chatLog').textContent+='\\n[Error: '+e.message+']'}finally{chatBusy=false;$('chatSend').disabled=false;if(chatListening)setTimeout(listenChatTurn,700)}}
+async function sendChat(message){if(!message.trim()||chatBusy)return;chatBusy=true;$('chatSend').disabled=true;$('chatStatus').textContent='DEMON is thinking on local Qwen…';$('chatLog').textContent+='\n\nYou: '+message;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Chat request failed');$('chatLog').textContent+='\nDEMON: '+data.reply;$('chatMessage').value='';if(chatListening)speakDemon(data.reply)}catch(e){$('chatStatus').textContent=e.message;$('chatLog').textContent+='\n[Error: '+e.message+']'}finally{chatBusy=false;$('chatSend').disabled=false;if(chatListening)setTimeout(listenChatTurn,700)}}
 $('chatSend').onclick=()=>sendChat($('chatMessage').value);
 $('chatMessage').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat($('chatMessage').value)}});
 $('voiceChat').onclick=()=>{if(!SpeechRecognition){$('chatStatus').textContent='Speech recognition unavailable. Use text chat.';return}chatListening=true;$('voiceChat').disabled=true;$('voiceStop').disabled=false;$('chatStatus').textContent='Voice chat active. Speak naturally.';listenChatTurn()};
