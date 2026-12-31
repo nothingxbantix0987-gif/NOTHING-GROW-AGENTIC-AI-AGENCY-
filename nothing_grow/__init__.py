@@ -1,2 +1,2 @@
 """NOTHING GROW: a local-first, approval-gated agent framework."""
-__version__ = "0.6.0"
+__version__ = "0.7.0"
