@@ -41,7 +41,17 @@ class LocalAIClientTests(unittest.TestCase):
         self.assertIn("Specialist: general", sent["messages"][1]["content"])
         self.assertIn("Do not invent meetings", sent["messages"][0]["content"])
         self.assertEqual(sent["temperature"], 0.25)
-        self.assertEqual(sent["max_tokens"], 900)
+        self.assertEqual(sent["max_tokens"], 256)
+        self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
+
+    @patch("nothing_grow.brain.urlopen")
+    def test_compact_agent_check_can_limit_output_tokens(self, mock_urlopen):
+        mock_urlopen.return_value = FakeResponse({
+            "choices": [{"message": {"content": "Short draft."}, "finish_reason": "stop"}]
+        })
+        LocalAIClient().generate("Check one agent", agent="coding", max_tokens=160)
+        sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(sent["max_tokens"], 160)
 
     @patch("nothing_grow.brain.urlopen")
     def test_specialist_instruction_changes_by_agent(self, mock_urlopen):
@@ -52,6 +62,21 @@ class LocalAIClientTests(unittest.TestCase):
         sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
         self.assertIn("never invent facts", sent["messages"][0]["content"].lower())
         self.assertIn("live sources were not fetched", sent["messages"][0]["content"])
+
+    @patch("nothing_grow.brain.urlopen")
+    def test_all_five_specialists_receive_distinct_role_instructions(self, mock_urlopen):
+        agents = ("research", "coding", "content", "business", "general")
+        for agent in agents:
+            mock_urlopen.return_value = FakeResponse({
+                "choices": [{"message": {"content": f"{agent} draft"}, "finish_reason": "stop"}]
+            })
+            result = LocalAIClient().generate("Prepare a short specialist work plan.", agent=agent)
+            self.assertEqual(result, f"{agent} draft")
+            sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+            system_prompt = sent["messages"][0]["content"].lower()
+            self.assertIn("specialist", system_prompt)
+            self.assertIn(f"specialist: {agent}", sent["messages"][1]["content"].lower())
+            self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
 
     @patch("nothing_grow.brain.urlopen")
     def test_marks_output_limit_truncation(self, mock_urlopen):
