@@ -1,6 +1,6 @@
 import time
 import unittest
-from demon.dashboard import DemonController
+from demon.dashboard import DemonController, HTML
 
 
 class FakeMaster:
@@ -36,6 +36,12 @@ class DemonControllerTests(unittest.TestCase):
         self.assertIn("routing", names)
         self.assertIn("working", names)
         self.assertIn("completed", names)
+
+    def test_dashboard_exposes_voice_controls_and_wake_phrase(self):
+        self.assertIn('id="talk"', HTML)
+        self.assertIn('id="wake"', HTML)
+        self.assertIn('SpeechRecognition', HTML)
+        self.assertIn('Start your command with', HTML)
 
     def test_empty_task_is_rejected(self):
         controller = DemonController(master=FakeMaster())
