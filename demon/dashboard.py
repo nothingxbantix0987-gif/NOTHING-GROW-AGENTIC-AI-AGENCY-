@@ -117,7 +117,7 @@ HTML = r'''<!doctype html>
 <div class="top"><div class="brand">DEMON</div><span class="pill">LOCAL COMMAND CENTRE</span></div>
 <div class="panel" style="text-align:center"><div class="orb">◉</div><h2 style="margin:4px">Your command centre</h2><div class="muted">Text commands • Agent activity • Local AI option</div><p class="status" id="status">System idle</p></div>
 <div class="panel"><h3>Give DEMON a task</h3><textarea id="task" placeholder="Example: Create a practical test strategy for my beginner Python project."></textarea><p><label><input id="ai" type="checkbox"> Use local Qwen brain (one compact AI request)</label></p><div class="actions"><button id="send">Assign task</button><button id="talk" type="button">🎙 Speak command</button><button id="wake" type="button">Wake mode: OFF</button></div><p class="muted" id="voiceStatus">Voice is off. Tap Speak command, or enable wake mode while this page stays open.</p><span class="muted" id="hint">Template mode is instant; local AI creates a richer draft but depends on phone speed.</span></div>
-<div class="panel"><h3>Talk with DEMON</h3><div id="chatLog" class="output muted">Start a conversation. Chat uses your local Qwen model and keeps recent turns while this dashboard process stays running.</div><textarea id="chatMessage" placeholder="Type a message, or start voice chat…"></textarea><div class="actions"><button id="chatSend" type="button">Send message</button><button id="voiceChat" type="button">🎧 Start voice chat</button><button id="voiceStop" type="button" disabled>Stop voice chat</button></div><p class="muted" id="chatStatus">Voice chat uses Chrome speech recognition and Android browser text-to-speech.</p></div>
+<div class="panel"><h3>Talk with DEMON</h3><div id="chatLog" class="output muted">Start a conversation. Chat uses your local Qwen model and keeps recent turns while this dashboard process stays running.</div><textarea id="chatMessage" placeholder="Type a message, or start voice chat…"></textarea><div class="actions"><button id="chatSend" type="button">Send message</button><button id="voiceChat" type="button">🎧 Start voice chat</button><button id="voiceTest" type="button">🔊 Test DEMON voice</button><button id="voiceStop" type="button" disabled>Stop voice chat</button></div><p class="muted" id="chatStatus">Voice chat uses Chrome speech recognition and Android browser text-to-speech.</p></div>
 <div class="panel"><h3>Live agent activity</h3><div id="events" class="muted">No task running yet.</div></div>
 <div class="panel"><h3>Agent output</h3><div id="output" class="output muted">Your result will appear here.</div><div class="actions"><button id="speak" disabled>Read reply aloud</button></div><p class="muted">Read-aloud uses Android browser text-to-speech. Voice input uses Chrome's speech recognition service when available; it may need internet and is not guaranteed to work offline. Wake mode listens only while this page remains open and visible.</p></div>
 <div class="muted">DEMON v0.8 prototype • Loopback only • No Android actions are enabled.</div>
@@ -129,7 +129,31 @@ function makeRecognition(){const r=new SpeechRecognition();r.lang='hi-IN';r.cont
 function startWakeListen(){if(!wakeEnabled||voiceBusy)return;try{recognition=makeRecognition();voiceBusy=true;recognition.start()}catch(e){voiceBusy=false;$('voiceStatus').textContent='Could not start wake listener. Tap Wake mode again.'}}
 function stopVoice(){wakeEnabled=false;if(recognition){try{recognition.stop()}catch(e){}}voiceBusy=false;$('wake').textContent='Wake mode: OFF';$('voiceStatus').textContent='Voice is off.'}
 function chooseDemonVoice(){if(!('speechSynthesis'in window))return null;const voices=window.speechSynthesis.getVoices();if(!voices.length)return null;const hindi=voices.filter(v=>/^hi(-|_)?/i.test(v.lang)||/hindi/i.test(v.name));const defaultHindi=hindi.find(v=>v.default);const maleHindi=hindi.find(v=>/male|man|ravi|hemant|madhur|david|mark|daniel|alex|fred|aaron/i.test(v.name));const defaultVoice=voices.find(v=>v.default);return defaultHindi||maleHindi||defaultVoice||hindi[0]||voices[0]}
-function speakDemon(text,onend){if(!text||!('speechSynthesis'in window))return false;const speak=()=>{const u=new SpeechSynthesisUtterance(text);const voice=chooseDemonVoice();if(voice)u.voice=voice;u.lang=voice?.lang||'hi-IN';u.pitch=0.78;u.rate=0.92;u.volume=1;if(onend)u.onend=onend;window.speechSynthesis.cancel();window.speechSynthesis.speak(u)};if(window.speechSynthesis.getVoices().length){speak()}else{window.speechSynthesis.onvoiceschanged=()=>{window.speechSynthesis.onvoiceschanged=null;speak()}}return true}
+function speakDemon(text,onend){
+ if(!text||!('speechSynthesis'in window)){ $('chatStatus').textContent='Android browser speech output is unavailable. Enable a Text-to-speech engine in Android settings.'; return false; }
+ const synth=window.speechSynthesis;
+ const speak=()=>{
+  const u=new SpeechSynthesisUtterance(String(text));
+  const voice=chooseDemonVoice();
+  if(voice)u.voice=voice;
+  u.lang=voice?.lang||'hi-IN';
+  u.pitch=0.72;u.rate=0.90;u.volume=1;
+  u.onstart=()=>{$('chatStatus').textContent='DEMON is speaking…'};
+  u.onend=()=>{if(onend)onend()};
+  u.onerror=e=>{$('chatStatus').textContent='Voice output error: '+e.error+'. Check Android Text-to-speech settings.';if(onend)onend()};
+  synth.cancel();
+  setTimeout(()=>{try{synth.resume();synth.speak(u)}catch(e){$('chatStatus').textContent='Could not start voice: '+e.message;if(onend)onend()}},180);
+ };
+ let voices=synth.getVoices();
+ if(voices.length){speak()}
+ else{
+  let finished=false;
+  const ready=()=>{if(finished)return;finished=true;synth.onvoiceschanged=null;speak()};
+  synth.onvoiceschanged=ready;
+  setTimeout(ready,1200);
+ }
+ return true;
+}
 function submitTask(task){$('send').disabled=true;fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,use_ai:$('ai').checked})}).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not submit task');$('output').textContent='Voice task accepted. Watching agent activity…'}).catch(e=>{$('output').textContent=e.message}).finally(refresh)}
 async function refresh(){try{const r=await fetch('/api/status');const s=await r.json();$('status').textContent=s.status==='running'?'DEMON is working…':s.status.toUpperCase();$('events').innerHTML='';for(const e of s.events){const d=document.createElement('div');d.className='event';const small=document.createElement('small');small.textContent=e.time+' · '+(e.agent||'DEMON');const p=document.createElement('div');p.textContent=e.message;d.append(small,p);$('events').append(d)}if(s.error){$('output').textContent=s.error;$('output').className='output danger'}if(s.result){const r=s.result;lastText=r.ai_draft||r.deliverable||JSON.stringify(r,null,2);$('output').textContent=lastText;$('output').className='output';$('speak').disabled=!('speechSynthesis'in window)}$('send').disabled=s.status==='running'}catch(e){$('status').textContent='Dashboard connection lost'}}
 $('send').onclick=()=>{const task=$('task').value.trim();if(task)submitTask(task)};
@@ -139,6 +163,7 @@ async function sendChat(message,fromWake=false){if(!message.trim()||chatBusy)ret
 $('chatSend').onclick=()=>sendChat($('chatMessage').value);
 $('chatMessage').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat($('chatMessage').value)}});
 $('voiceChat').onclick=()=>{if(!SpeechRecognition){$('chatStatus').textContent='Speech recognition unavailable. Use text chat.';return}chatListening=true;$('voiceChat').disabled=true;$('voiceStop').disabled=false;$('chatStatus').textContent='DEMON is greeting you, then listening.';speakDemon('Namaste. DEMON mein aapka swagat hai. Main sun raha hoon. Boliye.',()=>{if(chatListening)listenChatTurn()})};
+$('voiceTest').onclick=()=>speakDemon('Namaste. Main DEMON hoon. Ab meri awaaz test ho rahi hai.');
 $('voiceStop').onclick=()=>{chatListening=false;if(recognition){try{recognition.stop()}catch(e){}}if('speechSynthesis'in window)window.speechSynthesis.cancel();$('voiceChat').disabled=false;$('voiceStop').disabled=true;$('chatStatus').textContent='Voice chat stopped.'};
 function listenChatTurn(){if(!chatListening||chatBusy)return;try{const r=new SpeechRecognition();r.lang='hi-IN';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;recognition=r;r.onresult=e=>{const msg=e.results[0][0].transcript.trim();$('chatStatus').textContent='You: '+msg;sendChat(msg)};r.onerror=e=>{$('chatStatus').textContent='Mic error: '+e.error;chatListening=false;$('voiceChat').disabled=false;$('voiceStop').disabled=true};r.onend=()=>{if(chatListening&&!chatBusy)setTimeout(listenChatTurn,700)};r.start()}catch(e){$('chatStatus').textContent='Could not start microphone: '+e.message;chatListening=false;$('voiceChat').disabled=false;$('voiceStop').disabled=true}}
 $('speak').onclick=()=>speakDemon(lastText.slice(0,4500));
