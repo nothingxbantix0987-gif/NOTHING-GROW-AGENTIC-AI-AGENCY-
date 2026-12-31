@@ -27,6 +27,21 @@ http://127.0.0.1:8765
 
 Keep the Termux dashboard session running. Press CTRL+C in that session to stop it. The dashboard binds only to 127.0.0.1 and is not exposed to the local Wi-Fi network.
 
+### One-button Android voice assistant
+
+The Command Centre has a **START DEMON** toggle. It uses Termux:API from the Python dashboard:
+- `termux-speech-to-text` opens Android speech recognition and returns the transcript;
+- the transcript is sent to the existing `/api/chat` path and local Qwen model;
+- `termux-tts-speak` speaks the answer through the Android system TTS engine;
+- the loop returns to listening for the next turn until **STOP DEMON** is pressed.
+
+One-time setup on the phone:
+1. Install the Termux:API Android add-on from the same distribution source/signing family as the installed Termux app. The official project documents the add-on and its signing requirement: https://github.com/termux/termux-api/
+2. In Termux, run `pkg install termux-api`.
+3. Grant microphone permission when Android asks. Keep the dashboard session running in Termux and keep the browser page open.
+4. Refresh the dashboard and tap **START DEMON**. Tap **STOP DEMON** to stop the voice loop.
+
+This is a free Android system integration, not a paid API. Speech recognition is supplied by the Android recognition service and may need internet or may use the device's configured provider; it is not guaranteed to be offline. TTS uses the device's selected engine and installed voice. The pitch setting can lower the tone, but it cannot guarantee a male voice. The speech-recognition prompt may appear for each turn. This is not a background always-on wake-word service, and it may stop if Android suspends Termux or the browser.
 The dashboard uses the existing `MasterAgent.run()` path, which makes one local-model request when the "Use local Qwen brain" option is enabled. It does not run the three-request v0.7 workflow by default. Quick mode also uses a shorter system prompt and role-specific output caps (Research 160, Coding 320, Content 192, Business 192, General 160 tokens) to reduce generation time and avoid long rambling drafts. Template mode remains the fastest option. These caps reduce output length, not the model's underlying tokens-per-second; a 0.6B model on a phone cannot guarantee every complex task in a few seconds.
 
 ## Agents and workflow
@@ -67,7 +82,7 @@ The dashboard can run in another Termux session. Template mode works without the
 ## Setup and tests
 
 ```bash
-pkg install python git
+pkg install python git termux-api
 git clone https://github.com/nothingxbantix0987-gif/NOTHING-GROW-AGENTIC-AI-AGENCY-.git
 cd NOTHING-GROW-AGENTIC-AI-AGENCY-
 python -m unittest discover -s tests -v
