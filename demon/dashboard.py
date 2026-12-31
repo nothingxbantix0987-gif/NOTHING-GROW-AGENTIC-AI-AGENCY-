@@ -156,6 +156,7 @@ class DemonController:
     def _voice_loop(self):
         command = shutil.which("termux-speech-to-text")
         tts = shutil.which("termux-tts-speak")
+        empty_count = 0
         try:
             while not self._voice_stop.is_set():
                 with self._lock:
@@ -178,12 +179,18 @@ class DemonController:
                     self._voice_process = None
                 if self._voice_stop.is_set():
                     break
+                if process.returncode:
+                    raise RuntimeError((stderr or stdout or "Android speech recognition failed.").strip())
                 transcript = (stdout or "").strip().splitlines()
                 transcript = transcript[-1].strip() if transcript else ""
                 if not transcript:
+                    empty_count += 1
+                    if empty_count >= 2:
+                        raise RuntimeError("No speech captured. Start DEMON again and speak when Android opens the microphone prompt.")
                     with self._lock:
                         self._voice_state["status"] = "No speech captured. Listening again…"
                     continue
+                empty_count = 0
                 with self._lock:
                     self._voice_state["transcript"] = transcript
                     self._voice_state["status"] = "thinking"
